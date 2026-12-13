@@ -145,19 +145,23 @@ The Genie space is pre-configured with the `grizl.observability.*` tables, sampl
 - Anomaly signals Workflow job (5-min cron, paused in dev)
 - All job parameters wired: `score_threshold`, `github_token`, `repo_map_json`, `genie_space_id`, `sql_warehouse_id`
 
-## Fabric vs Databricks substitutions
+## Cross-platform comparison
 
-| Fabric | Databricks |
-|---|---|
-| Fabric Eventstream → Eventhouse | Pub/Sub → Cloud Storage export → Auto Loader → Delta |
-| `RawLogs` Eventhouse table | `grizl.observability.raw_logs` Delta table |
-| KQL logical functions | SQL logical views (Unity Catalog) |
-| `series_decompose_anomalies()` | z-score via `STDDEV`/`AVG` over `FLOOR(UNIX_TIMESTAMP/300)*300` bins |
-| Fabric Activator / Reflex alert | Databricks Workflow (5-min cron) + SQL Alert (threshold trigger) |
-| Fabric Data Agent (MCP) | Genie (AI/BI) — NL → SQL over Delta tables |
-| KQL fallback | Spark SQL / SQL warehouse fallback |
-| Entra M2M credentials | Databricks OAuth M2M (service principal) |
-| External orchestrator webhook | Workflow notebook calls GitHub API directly |
+The companion repos [grizl-fabric-observability](https://github.com/Metafiziks/grizl-fabric-observability) and [grizl-snowflake-observability](https://github.com/Metafiziks/grizl-snowflake-observability) implement the same pattern on their own platforms.
+
+| Layer | Databricks (this repo) | Fabric | Snowflake |
+|---|---|---|---|
+| Ingestion (from Cloud Logging → Pub/Sub) | Cloud Storage export subscription → Auto Loader | Log forwarder → Fabric Eventstream | Cloud Storage export subscription → Snowpipe `AUTO_INGEST`, with a scheduled `COPY INTO` task as fallback |
+| Log table | `grizl.observability.raw_logs` (Delta, Unity Catalog) | `RawLogs` in Eventhouse | `GRIZL.OBSERVABILITY.RAW_LOGS` |
+| Logical views | SQL views (`http_requests`, …) | KQL functions (`HttpRequests()`, …) | SQL views (`HTTP_REQUESTS`, …) |
+| Anomaly detection | SQL z-score views | `series_decompose_anomalies()` | SQL z-score views over Dynamic Tables; optional Cortex ML `ANOMALY_DETECTION` |
+| Alert trigger | Workflow (5-min cron); SQL Alert queries for simple thresholds | Activator / Reflex | Snowflake Alert (5-min) + stored procedure |
+| GitHub issue created by | The Workflow notebook, calling the GitHub API | External orchestrator, via webhook | External orchestrator, via webhook |
+| Evidence agent | Genie (AI/BI), natural language → SQL | Fabric Data Agent (MCP) | Cortex Agents: Cortex Analyst (natural language → SQL) + Cortex Search |
+| Postmortem / runbook search | Not included | Not included | Cortex Search over `GRIZL.KNOWLEDGE.ARTICLES` (you supply the content) |
+| Evidence fallback | Spark SQL on a SQL warehouse | Direct Kusto query | Snowflake SQL REST API |
+| Dashboard | Databricks SQL Dashboard | Real-Time Dashboard | Snowsight |
+| Service authentication | Databricks OAuth M2M (service principal) | Entra M2M client credentials | Key-pair JWT / OAuth M2M |
 
 ## GCP setup (one-time, no service changes)
 
